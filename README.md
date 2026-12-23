@@ -21,6 +21,18 @@ request; 3. oauth 403 for anonymous bearer (cookie session fixes it — info.jso
 cookie-only auth); 4. /api/info without .json -> HTML shell; 5. compile-only stub
 JSONArray.put(JSONObject) doesn't exist on platform org.json (must bind put(Object)).
 
+## patcheddit/Morphe coexistence build (option 2, Dec 23)
+
+boost-foryou-1.14.5-morphe.apk — same ForYou app PLUS 44 patcheddit fixes (bundle 2.7.0,
+Morphe desktop CLI 2.8.0), lives beside store Boost as .foryou. Rebuild: ./patcheddit-pipeline.sh
+(inputs: patcheddit-bundle-2.7.0.mpp here; morphe-desktop-2.8.0-all.jar from
+github.com/MorpheApp/morphe-desktop releases -> /tmp/morphe-desktop-all.jar).
+Known accepted tradeoff: patcheddit's in-app settings menu renders its generic (non-Boost)
+variant under the renamed package. Manifest-rename rules (each = one crash) are in the script.
+Verified: boots clean, provider/model-scan/Firebase all OK; first run needs onboarding + login
+(coexisting app keeps its own WebView cookie jar — wiped in testing).
+To revert any time: ./build.sh && adb install -r (or git checkout working-7fec63c8).
+
 Debug logging stays in the build under tag BoostForyou (`adb logcat -s BoostForyou`);
 `session probe:` logs a privacy-safe fingerprint of the session cookie (prefix+length).
 

@@ -32,7 +32,15 @@ mkdir -p out dexout
 # interceptor while every downstream step still passed.
 test -f out/com/rubenmayayo/reddit/foryou/ForYouInterceptor.class || { echo "COMPILE FAILED"; exit 1; }
 
-"$BT/d8" --release --min-api 21 --lib "$AJ" --output dexout $(find out -name '*.class')
+# Only the foryou package belongs in classes3.dex. The stub trees (android/*,
+# okhttp3/*, org/json, reddit/MyApplication, reddit/ui/activities) are
+# compile-time scaffolding: ART would ignore their duplicate definitions, but
+# the Morphe patcher binds method lookups to whichever copy it indexes first
+# and dies on the stubs ("Missing Boost adapter method: MyApplication.
+# attachBaseContext").
+D8IN=$(find out -name '*.class' -path '*reddit/foryou/*')
+test -n "$D8IN" || { echo "no foryou classes for d8"; exit 1; }
+"$BT/d8" --release --min-api 21 --lib "$AJ" --output dexout $D8IN
 mv dexout/classes.dex dexout/classes3.dex
 
 cp "$BASE" "$OUT.tmp"
