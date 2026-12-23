@@ -23,7 +23,7 @@ JSONArray.put(JSONObject) doesn't exist on platform org.json (must bind put(Obje
 
 ## patcheddit/Morphe coexistence build (option 2, Dec 23)
 
-boost-foryou-1.14.5-morphe.apk (sha256 f05261d6? see shasum output line above commit) — same ForYou app PLUS 44 patcheddit fixes (bundle 2.7.0,
+boost-foryou-1.14.5-morphe.apk (sha256 91612e4884d7736f658591d1c9ccd091ee6e5cb87d5e72b10296f40f71ab6efb) — same ForYou app PLUS 44 patcheddit fixes (bundle 2.7.0,
 Morphe desktop CLI 2.8.0), lives beside store Boost as .foryou. Rebuild: ./patcheddit-pipeline.sh
 (inputs: patcheddit-bundle-2.7.0.mpp here; morphe-desktop-2.8.0-all.jar from
 github.com/MorpheApp/morphe-desktop releases -> /tmp/morphe-desktop-all.jar).
