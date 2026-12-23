@@ -46,6 +46,11 @@ assert b'user-logged-in' in z.read('classes3.dex')" || { echo 'base missing ForY
 
 # 3) rename back under strict whitelist, sign, install
 apktool d -f --no-src -o $T/mfor $T/fork-morphe.apk >/dev/null
+# 3b) resource intents: the Patcheddit entry preference XMLs carry
+# <intent android:targetPackage="com.rubenmayayo.reddit"> — under the renamed
+# package these launch into STORE BOOST (ActivityNotFoundException on menu tap;
+# pref_headers_v2 is a latent pre-morphe case of the same bug). Rename them too.
+find $T/mfor/res/xml -name '*.xml' -exec sed -i '' 's/targetPackage="com\.rubenmayayo\.reddit"/targetPackage="com.rubenmayayo.reddit.foryou"/g' {} +
 python3 - <<'EOF'
 import re
 PKG='com.rubenmayayo.reddit'; NEW=PKG+'.foryou'
