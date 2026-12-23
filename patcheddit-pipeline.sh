@@ -76,6 +76,23 @@ EOF
 apktool b -o $T/foryou-morphe.apk $T/mfor >/dev/null
 "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --ks-key-alias boostforyou \
     --out "$OUT" "$T/foryou-morphe.apk"
+
+# 4) constants fix: the extension dex hard-codes the stock package at five
+# sites — the Patcheddit menu picks its generic info-sheet variant without
+# this, and resource-ID lookups silently no-op (renamed-package handling).
+# Rewrite the exact literal to .foryou in classes4.dex (pure Morphe code;
+# the app's own dexes must NOT get this — their string pool doubles as class
+# descriptors). Needs tools/ jars (smali asm + antlr runtime).
+SMALIJ="tools/smali-asm.jar:tools/smali-dexlib2.jar:tools/smali-util.jar:tools/jcommander.jar:tools/guava.jar:tools/antlr-runtime-3.5.2.jar:tools/ST4-4.0.8.jar"
+rm -rf $T/c4 && mkdir $T/c4 && (cd $T/c4 && unzip -qo "$OUT" classes4.dex && cp classes4.dex classes4.orig.dex)
+"$JAVA_HOME/bin/java" -cp "tools/smali-baksmali.jar:tools/smali-dexlib2.jar:tools/smali-util.jar:tools/jcommander.jar:tools/guava.jar" com.android.tools.smali.baksmali.Main d $T/c4/classes4.orig.dex -o $T/c4/sm
+BEFORE=$(grep -rn '"com\.rubenmayayo\.reddit"' $T/c4/sm --include='*.smali' | wc -l | tr -d ' ')
+test "$BEFORE" = "7" || { echo "unexpected literal sites ($BEFORE, expected 7) — review before rewriting"; exit 1; }
+grep -rl '"com\.rubenmayayo\.reddit"' $T/c4/sm --include='*.smali' | xargs sed -i '' 's/"com\.rubenmayayo\.reddit"/"com.rubenmayayo.reddit.foryou"/'
+"$JAVA_HOME/bin/java" -cp "$SMALIJ" com.android.tools.smali.smali.Main a $T/c4/sm -o $T/c4/classes4.dex
+(cd $T/c4 && zip -q "$OUT" classes4.dex)   # entry-replace: keeps other entries' compression (stored .so!)
+"$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --ks-key-alias boostforyou \
+    --out "$OUT" "$OUT"
 "$BT/apksigner" verify "$OUT"
 python3 -c "
 import zipfile;z=zipfile.ZipFile('$OUT')

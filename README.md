@@ -23,12 +23,16 @@ JSONArray.put(JSONObject) doesn't exist on platform org.json (must bind put(Obje
 
 ## patcheddit/Morphe coexistence build (option 2, Dec 23)
 
-boost-foryou-1.14.5-morphe.apk — same ForYou app PLUS 44 patcheddit fixes (bundle 2.7.0,
+boost-foryou-1.14.5-morphe.apk (sha256 f05261d6? see shasum output line above commit) — same ForYou app PLUS 44 patcheddit fixes (bundle 2.7.0,
 Morphe desktop CLI 2.8.0), lives beside store Boost as .foryou. Rebuild: ./patcheddit-pipeline.sh
 (inputs: patcheddit-bundle-2.7.0.mpp here; morphe-desktop-2.8.0-all.jar from
 github.com/MorpheApp/morphe-desktop releases -> /tmp/morphe-desktop-all.jar).
-Known accepted tradeoff: patcheddit's in-app settings menu renders its generic (non-Boost)
-variant under the renamed package. Manifest-rename rules (each = one crash) are in the script.
+The renamed-package tradeoff is neutralized by step 4 of the pipeline: five hard-coded
+stock-package constants in classes4.dex (the Morphe extension dex) are rewritten to .foryou
+via the vendored smali toolchain (tools/, plus antlr-runtime+ST4 for the assembler) —
+without that, the Patcheddit menu is an info sheet with no switches and resource lookups
+no-op. Verified on-device: switches render, ForYou intact. NEVER apply that literal rewrite
+to the app's own dexes (string pool doubles as class descriptors). Manifest-rename rules (each = one crash) are in the script.
 Verified: boots clean, provider/model-scan/Firebase all OK; first run needs onboarding + login
 (coexisting app keeps its own WebView cookie jar — wiped in testing).
 To revert any time: ./build.sh && adb install -r (or git checkout working-7fec63c8).
