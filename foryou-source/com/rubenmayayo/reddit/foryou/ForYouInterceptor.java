@@ -161,7 +161,8 @@ public final class ForYouInterceptor implements Interceptor {
         if (!url.encodedPath().equals("/hot")) {
             return chain.proceed(req);
         }
-        Log.d(TAG, "home /hot request, after=" + url.queryParameter("after"));
+        Log.d(TAG, "home /hot request, after=" + url.queryParameter("after")
+                + " jar=" + cookieNames());
         if (!enabled()) { Log.d(TAG, "native: disabled by pref"); return chain.proceed(req); }
         long now = System.currentTimeMillis();
         String cookies = webCookies();
@@ -258,6 +259,7 @@ public final class ForYouInterceptor implements Interceptor {
         // The web home quietly keeps paging after the first fragment; do the
         // same (after=base64("t3_<last id>"), max 3 pages) or a refresh
         // swaps in a 3-post stub instead of a screen of stories.
+        final int warmCount = ids.size();   // reddit's pinned warm-up block
         int pages = 1;
         while (pages < 3 && ids.size() < 25) {
             String nextCursor = base64Standard("t3_" + ids.get(ids.size() - 1).substring(3));
@@ -290,11 +292,27 @@ public final class ForYouInterceptor implements Interceptor {
             for (String id : moreIds) {
                 if (!ids.contains(id)) { ids.add(id); added++; }
             }
-            Log.d(TAG, "more page " + (pages + 1) + ": " + moreIds.size() + " posts, " + added + " new");
+            Log.d(TAG, "more page " + (pages + 1) + ": " + moreIds.size() + " posts, " + added + " new"
+                    + " top=" + String.join(",", moreIds.subList(0, Math.min(4, moreIds.size()))));
             if (added == 0) break;   // cursor exhausted or looping; stop
             pages++;
         }
 
+        // Reddit pins the 3-post warm-up block identically on every refresh
+        // (verified on-device: same three ids pull after pull) while page 2
+        // rotates freely. Move the pinned block to the bottom of the page —
+        // still shown, but the first screen changes on every pull, like the
+        // web's refresh. The cursor must stay on the real paginated section.
+        int cursorEnd = ids.size();
+        if (pages >= 2 && ids.size() > warmCount) {
+            java.util.List<String> warm =
+                    new java.util.ArrayList<>(ids.subList(0, warmCount));
+            java.util.List<String> rotated =
+                    new java.util.ArrayList<>(ids.subList(warmCount, ids.size()));
+            rotated.addAll(warm);
+            ids = rotated;
+            cursorEnd = ids.size() - warm.size();
+        }
         if (ids.size() > 100) ids = ids.subList(0, 100);
 
         // 2. Full post data: one /api/info call (Apollo's hydration step).
@@ -344,7 +362,7 @@ public final class ForYouInterceptor implements Interceptor {
 
         String listing;
         try {
-            listing = buildListing(infoBody, ids, hasNext);
+            listing = buildListing(infoBody, ids, hasNext, cursorEnd);
         } catch (JSONException e) {
             Log.d(TAG, "info body not JSON: " + e);
             listing = null;
@@ -388,8 +406,8 @@ public final class ForYouInterceptor implements Interceptor {
     // The /api/info listing reordered to the fragment's order, hiding and
     // missing posts dropped, wrapped as a Listing JRAW can parse (Apollo's
     // ApolloForYouFeedOrderedChildren + ApolloForYouFeedListing).
-    static String buildListing(String infoBody, List<String> ids, boolean hasNext)
-            throws JSONException {
+    static String buildListing(String infoBody, List<String> ids, boolean hasNext,
+            int cursorEnd) throws JSONException {
         JSONObject root = new JSONObject(infoBody);
         JSONObject data = root.optJSONObject("data");
         if (data == null) return null;
@@ -410,12 +428,15 @@ public final class ForYouInterceptor implements Interceptor {
         Set<String> filters = filterPatterns();
         JSONArray out = new JSONArray();
         String last = null;
-        for (String id : ids) {
+        for (int idx = 0; idx < ids.size(); idx++) {
+            String id = ids.get(idx);
             JSONObject child = byName.get(id);
             if (child == null) continue;
             // The cursor tracks every post the fragment returned, muted or
-            // not, so a fully-muted page still knows where to resume.
-            last = id;
+            // not, so a fully-muted page still knows where to resume — and
+            // stops at cursorEnd: the warm-up block moved to the bottom is
+            // not part of the server's paging order.
+            if (idx < cursorEnd) last = id;
             JSONObject d = child.optJSONObject("data");
             if (d != null && excluded(d.optString("subreddit", ""), filters)) continue;
             out.put(child);
@@ -528,6 +549,22 @@ public final class ForYouInterceptor implements Interceptor {
             }
             cm.flush();
         } catch (Throwable ignored) { /* best effort; next request still works */ }
+    }
+
+    static String cookieNames() {
+        try {
+            String all = android.webkit.CookieManager.getInstance()
+                    .getCookie("https://www.reddit.com");
+            if (all == null) return "none";
+            StringBuilder sb = new StringBuilder();
+            for (String pair : all.split(";")) {
+                int eq = pair.indexOf('=');
+                if (eq <= 0) continue;
+                if (sb.length() > 0) sb.append(',');
+                sb.append(pair.trim(), 0, eq).append('(').append(pair.trim().length() - eq - 1).append(')');
+            }
+            return sb.toString();
+        } catch (Throwable t) { return "?"; }
     }
 
     static String webCookies() {
