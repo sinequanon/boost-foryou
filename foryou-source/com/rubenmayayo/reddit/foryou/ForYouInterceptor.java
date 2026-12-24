@@ -216,6 +216,7 @@ public final class ForYouInterceptor implements Interceptor {
                 fragmentResp.close();
                 return chain.proceed(req);
             }
+            applyCookies(fragmentResp);   // rotated session_tracker etc. — must land in the jar before the next refresh
             ResponseBody fb = fragmentResp.body();
             html = fb != null ? fb.string() : "";
             fragmentResp.close();
@@ -295,6 +296,7 @@ public final class ForYouInterceptor implements Interceptor {
         ResponseBody ib = infoResp.body();
         String infoBody = ib != null ? ib.string() : "";
         String contentType = infoResp.headers().get("Content-Type");
+        applyCookies(infoResp);
         infoResp.close();
 
         String listing;
@@ -467,6 +469,23 @@ public final class ForYouInterceptor implements Interceptor {
             "https://reddit.com",
             "https://old.reddit.com",
     };
+
+    // Feed snapshots are keyed to the session_tracker/edgebucket cookies;
+    // reddit rotates them per response. The browser jar advances them on
+    // every web page load — our client must write the rotated values back,
+    // or every refresh replays the same snapshot (same stories, forever).
+    static void applyCookies(okhttp3.Response resp) {
+        try {
+            java.util.List<String> setCookies = resp.headers("Set-Cookie");
+            if (setCookies == null || setCookies.isEmpty()) return;
+            android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance();
+            for (String c : setCookies) {
+                if (c == null || c.indexOf('=') < 0) continue;
+                cm.setCookie("https://www.reddit.com", c);
+            }
+            cm.flush();
+        } catch (Throwable ignored) { /* best effort; next request still works */ }
+    }
 
     static String webCookies() {
         StringBuilder merged = new StringBuilder();

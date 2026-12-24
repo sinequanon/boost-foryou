@@ -28,7 +28,7 @@ MORPHE_CLI=${MORPHE_CLI:-/tmp/morphe-desktop-all.jar}          # github MorpheAp
 BUNDLE=${BUNDLE:-/tmp/patches.mpp}                              # wchill/patcheddit release v2.7.0 patches-2.7.0.mpp
 KS=foryou.keystore
 IN=${1:-boost-foryou-1.14.5-parallel.apk}                       # base must be current ./build.sh output
-OUT=boost-foryou-1.14.5-morphe.apk
+OUT=$(pwd)/boost-foryou-1.14.5-morphe.apk
 T=/tmp/patcheddit-work; rm -rf $T; mkdir $T
 
 # 1) stock-package copy (sed strips .foryou ONLY from pkg-derived strings; dex untouched)
@@ -41,7 +41,7 @@ assert b'user-logged-in' in z.read('classes3.dex')" || { echo 'base missing ForY
 
 # 2) patch (default-on set, 44 Boost fixes; -e/-d flags can tune; --exclusive + -e for a curated set)
 "$JAVA_HOME/bin/java" -jar "$MORPHE_CLI" patch -p "$BUNDLE" \
-  --keystore "$KS" --ks-pass pass:android --ks-key-alias boostforyou --keystore-entry-password android \
+  --keystore "$KS" --keystore-password android --keystore-entry-alias boostforyou --keystore-entry-password android \
   -o $T/fork-morphe.apk $T/fork-stock.apk
 
 # 3) rename back under strict whitelist, sign, install
