@@ -246,7 +246,8 @@ public final class ForYouInterceptor implements Interceptor {
         hasNext = html.contains("interest-home-feed?after=");
         List<String> ids = parseIds(html);
         Log.d(TAG, "fragment ok: len=" + html.length() + " ids=" + ids.size()
-                + " hasNext=" + hasNext);
+                + " hasNext=" + hasNext + " top=" + String.join(",",
+                    ids.subList(0, Math.min(6, ids.size()))));
         if (ids.isEmpty()) {
             Log.d(TAG, "native: fragment posts unparsable (cooldown 5min)");
             holdUntil = System.currentTimeMillis() + 300000L;
