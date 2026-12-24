@@ -4,3 +4,4 @@ boost-foryou-build.apk
 out/
 dexout/
 .DS_Store
+*.idsig
