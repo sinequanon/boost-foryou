@@ -253,6 +253,48 @@ public final class ForYouInterceptor implements Interceptor {
             holdUntil = System.currentTimeMillis() + 300000L;
             return chain.proceed(req);
         }
+        // Reddit keeps the first page tiny — 3 warm-up posts, then 25 new
+        // ones per follow-up page (matches brealorg's testing on issue #76).
+        // The web home quietly keeps paging after the first fragment; do the
+        // same (after=base64("t3_<last id>"), max 3 pages) or a refresh
+        // swaps in a 3-post stub instead of a screen of stories.
+        int pages = 1;
+        while (pages < 3 && ids.size() < 25) {
+            String nextCursor = base64Standard("t3_" + ids.get(ids.size() - 1).substring(3));
+            Request.Builder nb = new Request.Builder()
+                    .url(fragmentUrl + "&after=" + Uri.encode(nextCursor))
+                    .header("Accept", "text/html")
+                    .header("User-Agent", WEB_UA);
+            if (cookies != null && cookies.length() > 0) nb.header("Cookie", cookies);
+            String moreHtml;
+            try {
+                Response moreResp = webClient().newCall(nb.build()).execute();
+                if (moreResp.code() != 200) {
+                    Log.d(TAG, "more page HTTP " + moreResp.code());
+                    moreResp.close();
+                    break;
+                }
+                applyCookies(moreResp);
+                ResponseBody rb = moreResp.body();
+                moreHtml = rb != null ? rb.string() : "";
+                hasNext = moreHtml.contains("interest-home-feed?after=");
+                moreResp.close();
+            } catch (IOException e) {
+                Log.d(TAG, "more page failed: " + e);
+                break;
+            }
+            String fresh = webCookies();   // tracker rotated mid-loop; keep the jar current
+            if (fresh != null && fresh.length() > 0) cookies = fresh;
+            List<String> moreIds = parseIds(moreHtml);
+            int added = 0;
+            for (String id : moreIds) {
+                if (!ids.contains(id)) { ids.add(id); added++; }
+            }
+            Log.d(TAG, "more page " + (pages + 1) + ": " + moreIds.size() + " posts, " + added + " new");
+            if (added == 0) break;   // cursor exhausted or looping; stop
+            pages++;
+        }
+
         if (ids.size() > 100) ids = ids.subList(0, 100);
 
         // 2. Full post data: one /api/info call (Apollo's hydration step).
